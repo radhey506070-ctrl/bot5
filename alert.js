@@ -13,6 +13,8 @@ for (const tf of cfg.alert_timeframes) {
     for (const zt of ["demand", "supply"]) {
       const b = ZN.pick(v, zt, "approach", { ...S, near: PCT });
       if (b) cur[`${sym}|${tf}|${zt}|${Math.round(b.top)}`] = `${sym} ${tf} ${zt} zone - ${b.dist.toFixed(2)}% away (LTP ${b.c.toFixed(2)})`;
+      const g = ZN.pick(v, zt, "signal", { ...Sx, sigBars: 1 });
+      if (g) cur[`SIG|${sym}|${tf}|${zt}|${Math.round(g.top)}`] = `${sym} ${tf} ${zt == "demand" ? "BUY" : "SELL"} SIGNAL (retest) - LTP ${g.c.toFixed(2)}`;
     }
   }
 }

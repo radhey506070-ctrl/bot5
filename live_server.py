@@ -37,8 +37,8 @@ def market_open():
 
 def arrs(df):
     if df is None or len(df) == 0:
-        return {k: np.array([]) for k in "ohlcv"}
-    return {k: df[k].values.astype(float) for k in "ohlcv"}
+        return {k: np.array([]) for k in "ohlcvt"}
+    return {k: df[k].values.astype(float) for k in "ohlcvt"}
 
 
 def load_hist(sym, key):
@@ -62,9 +62,9 @@ def compose(sym):
     for tf, n in N_OF.items():
         t = arrs(m1 if n == 1 else rs_min(m1, n)) if has else arrs(None)
         h = HIST.get(sym, {}).get(tf)
-        a = {k: (np.concatenate([h[k], t[k]]) if h else t[k])[-KEEP:] for k in "ohlcv"}
+        a = {k: (np.concatenate([h[k], t[k]]) if h else t[k])[-KEEP:] for k in "ohlcvt"}
         if len(a["c"]):
-            BASE[tf][sym] = ({k: ([int(x) for x in a[k]] if k == "v" else [round(float(x), 2) for x in a[k]]) for k in "ohlcv"}, has)
+            BASE[tf][sym] = ({k: ([int(x) for x in a[k]] if k in "vt" else [round(float(x), 2) for x in a[k]]) for k in "ohlcvt"}, has)
 
 
 def refresh(sym):

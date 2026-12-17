@@ -1,20 +1,15 @@
 {
   "alert_timeframes": [
-    "Weekly",
     "15m"
   ],
   "alert_distance_pct": 1,
   "ltp_url": "https://ltp-proxy.radhey506070.workers.dev",
-  "ltp_seconds": 15,
-  "mode": "full",
+  "ltp_seconds": 8,
+  "mode": "intraday",
   "max_stocks": 60,
-  "universe": "both",
-  "intraday_for": "rotate",
-  "watchlist": [
-    "HDFCBANK",
-    "SBIN",
-    "RELIANCE"
-  ],
+  "universe": "fno",
+  "intraday_for": "watchlist",
+  "watchlist": [],
   "watchlist_only": false,
   "bases": [
     1,
@@ -73,8 +68,5 @@
     "page_refresh": 8,
     "other_chunk": 20,
     "max_stocks": 250
-  },
-  "rot_intraday": 30,
-  "rot_daily": 60,
-  "rot_daily_bootstrap": 300
+  }
 }
