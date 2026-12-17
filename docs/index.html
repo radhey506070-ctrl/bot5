@@ -75,9 +75,10 @@ function bind(id,key){$(id).onclick=e=>{const v=e.target.dataset.v;if(!v)return;
  [...$(id).children].forEach(c=>c.classList.toggle("on",c.dataset.v==v));render()}}
 bind("crit","crit");bind("zone","zone");bind("tfs","tf");bind("uni","uni");
 async function ensure(tf){if(CD[tf])return;try{CD[tf]=await (await fetch(`c_${tf.replace(/ /g,"_")}.json?`+Date.now())).json()}catch(e){CD[tf]={}}patchLTP()}
+const need=tf=>{const L=[tf];if(S.htfOn)L.push(S.htfTf);const z=ZN.hzFor(S,tf);if(z&&!ZN.hzBlocked(S,tf))L.push(z);return [...new Set(L)]};
 function zonesFor(tf){const k=tf+JSON.stringify({...S,near:0,pop:0});
- if(CACHE[k])return CACHE[k];const o={};
- for(const [sym,cd] of Object.entries(CD[tf]||{})){const r=ZN.zoneScan(cd,S);if(r)o[sym]=r}
+ if(CACHE[k])return CACHE[k];const o={},Sx={...S,hzBlocked:ZN.hzBlocked(S,tf)},zt=ZN.hzFor(S,tf),HZ=(zt&&CD[zt])||{},HE=S.htfOn?(CD[S.htfTf]||{}):{};
+ for(const [sym,cd] of Object.entries(CD[tf]||{})){const r=ZN.zoneScan(cd,Sx,HE[sym],HZ[sym]);if(r)o[sym]=r}
  return CACHE[k]=o}
 const TL={U:["&#9650; Up","U"],D:["&#9660; Down","Dn"],S:["&#9654; Side","S"]};
 const trendRow=t=>'<div class="tr">'+[["D","Daily"],["W","Weekly"],["M","Monthly"]].map(([a,f])=>{const x=TL[t[f]];
@@ -86,22 +87,22 @@ const STATE=["Fresh","LIVE (retested)","SL HIT","TARGET HIT"];
 const gwl=()=>(D&&D.watchlist)||[],inWL=sym=>WL.list.includes(sym)||gwl().includes(sym),wlOK=sym=>!WL.on||inWL(sym),uniOK=sym=>s.uni=='all'||(s.uni=='fno'?FNO:N5).has(sym);
 
 async function render(){
- if(!D)return;await ensure(s.tf);const out=[];
+ if(!D)return;await ensure(s.tf);await Promise.all(need(s.tf).map(ensure));const out=[];
  for(const [sym,v] of Object.entries(zonesFor(s.tf))){if(!wlOK(sym)||!uniOK(sym))continue;
   const b=ZN.pick(v,s.zone,s.crit,S);if(b)out.push({sym,b,tr:(D.trend||{})[sym]||{}})}
  out.sort((a,b)=>a.b.dist-b.b.dist);
- $("st").textContent=`${D.live||LTPAT?'\u25CF LIVE price | ':''}Updated: ${D.updated}${D.gen&&!D.live?` (candles ${Math.round((Date.now()/1000-D.gen)/60)}m old)`:''} | ${D.total} stocks | ${out.length} match${WL.on?` | Watchlist ON (${new Set([...WL.list,...gwl()]).size})`:''}`;
+ $("st").textContent=`${D.live||LTPAT?'\u25CF LIVE price | ':''}${D.ltp_url&&!LTPAT&&!D.live?`\u26A0 price feed: ${LTPERR||'connecting'} | `:''}Updated: ${D.updated}${D.gen&&!D.live?` (candles ${Math.max(0,Math.round((Date.now()/1000-D.gen)/60))}m old)`:''} | ${D.total} stocks | ${out.length} match${WL.on?` | Watchlist ON (${new Set([...WL.list,...gwl()]).size})`:''}`;
  $("g").innerHTML=out.map(({sym,b,tr})=>`<a class="tile ${s.zone}" target="_blank" href="https://in.tradingview.com/chart/?symbol=NSE:${sym}">
  <span class="star ${inWL(sym)?'on':''}" data-s="${sym}">${inWL(sym)?'&#9733;':'&#9734;'}</span>
  <b>${sym}</b><small>${f2(b.bot)} - ${f2(b.top)}</small>
  <small class="${b.touch?'in':''}">${b.touch?'IN ZONE':f2(b.dist)+'% away'}</small>
  <small class="${b.state?'bad':''}">${STATE[b.state]} | LTP ${f2(b.c)}<span class="age">${ageTxt(sym)}</span></small>
  <small class="trd">E ${f2(b.entry)} | SL ${f2(b.sl)} | TP ${f2(b.tp)}</small>${D.mode=='intraday'?'':trendRow(tr)}</a>`).join("")||
- `<div class="sub">${WL.on&&!inWL('')&&!WL.list.length&&!gwl().length?'Watchlist khali hai - &#9733; Watchlist se stock add karein':'Koi stock match nahi hua'}</div>`;
+ `<div class="sub">${ZN.hzBlocked(S,s.tf)?`HTF Zone TF (${ZN.hzFor(S,s.tf)||'koi nahi'}) is tab (${s.tf}) se bada hona chahiye - Settings 9 mein badlein ya HTF Zone Confluence band karein`:WL.on&&!inWL('')&&!WL.list.length&&!gwl().length?'Watchlist khali hai - &#9733; Watchlist se stock add karein':'Koi stock match nahi hua'}</div>`;
 }
 $("g").onclick=e=>{const sym=e.target.dataset&&e.target.dataset.s;if(!sym)return;e.preventDefault();if(gwl().includes(sym))return alert(sym+" GitHub ki config.json watchlist mein hai - wahin se hatayein");
  WL.list=WL.list.includes(sym)?WL.list.filter(x=>x!=sym):[...WL.list,sym];wlStore();render()};
-async function approachList(){const L=[],tfs=S.pop||D.alert_tfs||["Weekly"];await Promise.all(tfs.map(ensure));
+async function approachList(){const L=[],tfs=S.pop||D.alert_tfs||["Weekly"];await Promise.all([...new Set(tfs.flatMap(need))].map(ensure));
  for(const tf of tfs)for(const [sym,v] of Object.entries(zonesFor(tf))){if(!wlOK(sym))continue;
   for(const zt of ["demand","supply"]){const b=ZN.pick(v,zt,"approach",S);if(b)L.push({sym,tf,zt,dist:b.dist,top:b.top})}}
  L.sort((a,b)=>a.dist-b.dist);return L}
@@ -126,13 +127,14 @@ const SEC=[
 ["1. Base Candle Settings",[["bases","","bases"],["baseMax","Maximum Base Body %","n"],["openEdge","RBR Red Base / DBD Green Base: Use Open Price As Zone Edge","b"],["zoneEdge","Zone Edge: Supply = Base Low / Demand = Base High","b"]]],
 ["2. Leg-In / Leg-Out Settings",[["legBodyOn","Use Leg Minimum Body % Filter (of Full Candle)","b"],["legIn","Leg-In Minimum Body %","n"],["legOut","Leg-Out Minimum Body %","n"],["legLarger","Leg-In & Leg-Out Must Be Larger Than Base","b"],["legBasis","Leg vs Base Size Compare By","s",["Body","Full Candle Range"]],["legInMultOn","Leg-In Must Be X Times Bigger Than Base","b"],["legInMult","Leg-In Multiplier (x)","sn",[1,2,3,4,5,6,7,8,9]],["legOutMultOn","Leg-Out Must Be X Times Bigger Than Base","b"],["legOutMult","Leg-Out Multiplier (x)","sn",[1,2,3,4,5,6,7,8,9]],["noWick","Leg-Out Shadow Base Body Me Aaye To Zone Na Bane","b"],["volOn","Leg-Out Volume Filter (Leg-In Volume Ka X%)","b"],["volPct","Leg-Out Minimum Volume % (of Leg-In Volume)","n"]]],
 ["3. Pattern Settings",[["pats","","pats"]]],
-["4. Continuation Confirmation",[["confBars","Confirmation Window (Bars, 1-20)","n"],["confBody","Continuation Candle Minimum Body %","n"],["cancelEnter","Cancel Setup If Price Enters Zone Before Confirmation","b"]]],
+["4. Zone Maturity (No-Touch Window)",[["matureBars","Maturity Window (Bars, 1-500; scanner data ~150 bars tak)","n"]]],
 ["5. Zone Filters",[["curPrice","Demand Below / Supply Above Current Price","b"],["seq","Sequential Zone Filter","b"]]],
 ["6. Retest & Signals",[["retestOn","Enable Retest Signals (Trade Entry)","b"],["retestDir","Retest Candle Direction Confirmation","b"],["touchTol","Retest Touch Tolerance (price points)","n"],["slWick","SL / TP Hit On Wick (Off = Candle Close)","b"]]],
 ["6A. Entry / SL Buffer / RR Target",[["slBufOn","Enable SL Buffer","b"],["slBuf","SL Buffer (% of Entry Price)","n"],["rr","Risk : Reward (Target RR)","n"],["oneTrade","One Trade At A Time (Skip & Hide New Retests While A Trade Is Open)","b"]]],
 ["7. Display Settings",[["maxZ","Maximum Zones","n"],["disp","Zone Display Mode (Both = Fresh + Live | Tested Only = Live + SL/TP closed)","s",["Both","Fresh Only","Tested Only"]]]],
-["8. EMA Trend Filter",[["emaOn","Enable EMA Filter (BUY: Entry Above EMA | SELL: Entry Below EMA)","b"],["emaLen","EMA Length","n"],["emaRemove","Zone Touch Par EMA Valid Na Ho To Zone Hata Do","b"]]],
-["9. Scanner",[["look","Lookback bars (max 150)","n"],["near","Approaching / popup distance %","n"],["pop","","pop"]]]];
+["8. EMA Trend Filter",[["emaOn","Enable EMA Filter (BUY: Entry Above EMA | SELL: Entry Below EMA)","b"],["emaLen","EMA Length","n"],["emaRemove","Zone Touch Par EMA Valid Na Ho To Zone Hata Do","b"],["htfOn","Enable Higher Timeframe EMA Trend Filter","b"],["htfTf","Higher Timeframe","s",TFS],["htfEmaLen","Higher Timeframe EMA Length","n"]]],
+["9. HTF Zone Confluence (STRICT: LTF zone poora HTF zone ke andar)",[["hzOn","HTF Zone Confluence ON (Pine mein hamesha ON)","b"],["hzTf","HTF Zone Timeframe (Auto = tab se agla bada)","s",["Auto",...TFS]],["maxHz","Max HTF Zones","n"]]],
+["10. Scanner",[["look","Lookback bars (max 150)","n"],["near","Approaching / popup distance %","n"],["pop","","pop"]]]];
 const chk=(cls,val,on,txt)=>`<label><input type="checkbox" class="${cls}" value="${val}" ${on?'checked':''}> ${txt}</label>`;
 function openSet(){const pop=S.pop||(D&&D.alert_tfs)||["Weekly"];
  $("sform").innerHTML=SEC.map(([title,rows])=>`<div class="sec">${title}</div>`+rows.map(([k,t,ty,o])=>{
@@ -153,7 +155,7 @@ function applySet(){const n={...S};
   else{const v=parseFloat($("f_"+k).value);n[k]=isNaN(v)?DEF[k]:v}}
  if(!n.bases.length)return alert("Kam se kam 1 base candle chunein");
  if(!Object.values(n.pats).some(Boolean))return alert("Kam se kam 1 pattern chunein");
- n.confBars=Math.min(20,Math.max(1,Math.round(n.confBars)));n.look=Math.min(150,Math.max(5,Math.round(n.look)));
+ n.maxHz=Math.min(100,Math.max(1,Math.round(n.maxHz)));n.matureBars=Math.min(500,Math.max(1,Math.round(n.matureBars)));n.htfEmaLen=Math.max(1,Math.round(n.htfEmaLen));n.look=Math.min(150,Math.max(5,Math.round(n.look)));
  n.maxZ=Math.min(200,Math.max(1,Math.round(n.maxZ)));n.emaLen=Math.max(1,Math.round(n.emaLen));
  S=n;try{localStorage.setItem("zs4",JSON.stringify(S))}catch(e){}
  $("set").style.display="none";render();popup()}
@@ -161,7 +163,7 @@ function resetSet(){S=JSON.parse(JSON.stringify(DEF));try{localStorage.removeIte
 
 /* ---- LIVE mode (live_server.py): auto refresh + naye alerts par popup / beep / browser notification ---- */
 let SEEN=null;
-const ageTxt=sym=>{const t=D.ts&&D.ts[sym];if(!t)return"";const a=Math.max(0,Math.round(Date.now()/1000-t));return " | "+(a<90?a+"s":Math.round(a/60)+"m")+" ago"};
+const ageTxt=sym=>{const m=D.ts_intra?(["1m","3m","5m","10m","15m","30m","1h","2h","4h"].includes(s.tf)?D.ts_intra:D.ts_daily):D.ts,t=m&&m[sym];if(!t)return"";const a=Math.max(0,Math.round(Date.now()/1000-t));return " | "+(a<90?a+"s":Math.round(a/60)+"m")+" ago"};
 function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",9000)}
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(c.currentTime+.25)}catch(e){}}
 function enableAlerts(){beep();if(window.Notification)Notification.requestPermission().then(p=>toast(p=="granted"?"Alerts ON (ye tab khula rakhein)":"Browser alerts blocked"));else toast("Is browser mein notification nahi - popup/beep chalega")}
@@ -173,19 +175,19 @@ async function liveAlerts(){const L=await approachList(),keys=new Set(L.map(akey
  if(window.Notification&&Notification.permission=="granted")new Notification("Zone alert",{body:txt})}
 async function liveTick(){try{
  D=await (await fetch("data.json?"+Date.now())).json();FNO=new Set(D.fno||[]);N5=new Set(D.n500||[]);
- await Promise.all([...new Set([s.tf,...(S.pop||D.alert_tfs||[])])].map(async tf=>{try{CD[tf]=await (await fetch(`c_${tf.replace(/ /g,"_")}.json?`+Date.now())).json()}catch(e){}}));
+ await Promise.all([...new Set([s.tf,...(S.pop||D.alert_tfs||[])].flatMap(need))].map(async tf=>{try{CD[tf]=await (await fetch(`c_${tf.replace(/ /g,"_")}.json?`+Date.now())).json()}catch(e){}}));
  patchLTP();CACHE={};await render();await liveAlerts()}catch(e){}}
 /* ---- Live price (Cloudflare Worker): candles GitHub se, price har ~8 sec ---- */
-let LTPM={},LTPAT=0;
+let LTPM={},LTPAT=0,LTPERR="";
 function patchLTP(){for(const tf in CD){const m=CD[tf];for(const sym in m){const p=LTPM[sym],a=m[sym];if(!p||!a||!a.c||!a.c.length)continue;
  const n=a.c.length;if(a._h===undefined){a._h=a.h[n-1];a._l=a.l[n-1]}
  a.c[n-1]=p;a.h[n-1]=Math.max(a._h,p);a.l[n-1]=Math.min(a._l,p)}}}
 async function ltpTick(){if(!D||!D.ltp_url||!D.keys)return;const k2s={},keys=[];
  for(const [s,k] of Object.entries(D.keys)){k2s[k]=s;k2s["NSE_EQ:"+s]=s;keys.push(k)}
  const parts=[];for(let i=0;i<keys.length;i+=150)parts.push(keys.slice(i,i+150));
- try{const res=await Promise.all(parts.map(p=>fetch(D.ltp_url+"?k="+p.map(encodeURIComponent).join(",")).then(r=>r.json())));
+ try{const res=await Promise.all(parts.map(p=>fetch(D.ltp_url+"?k="+p.map(encodeURIComponent).join(",")).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})));
   let ch=false;for(const o of res)for(const [k,v] of Object.entries(o)){const s=k2s[k];if(s&&v&&LTPM[s]!==+v){LTPM[s]=+v;ch=true}}
-  LTPAT=Date.now();if(ch){patchLTP();CACHE={};await render();await liveAlerts()}}catch(e){}}
+  LTPAT=Date.now();LTPERR="";if(ch){patchLTP();CACHE={};await render();await liveAlerts()}}catch(e){LTPERR=e.message||String(e)}}
 fetch("data.json?"+Date.now()).then(r=>r.json()).then(d=>{D=d;buildTabs();FNO=new Set(d.fno||[]);N5=new Set(d.n500||[]);if(d.watchlist_only&&!localStorage.getItem("wl4"))WL.on=true;render();popup();
   if(d.live)setInterval(liveTick,(d.refresh||8)*1000);else if(d.ltp_url){ltpTick();setInterval(ltpTick,(d.ltp_seconds||8)*1000);setInterval(liveTick,60000)}})
  .catch(()=>$("st").textContent="Data nahi mila - Actions mein pehle ek baar Run workflow karein");
