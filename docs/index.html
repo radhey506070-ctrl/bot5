@@ -36,10 +36,10 @@ h1{margin:24px 0 4px;color:#cfcfcf}.sub{color:#9aa5b1;font-size:14px}
 .btns button.g{background:#2a3a4a;color:#fff}
 </style></head><body>
 <button class="gear" onclick="openSet()">&#9881; Settings</button><button class="gear wlb" onclick="openWL()">&#9733; Watchlist</button><button class="gear wlb" style="top:58px" onclick="enableAlerts()">&#128276; Alerts</button><div id="toast"></div>
-<h1>Zone Scanner</h1><div class="sub" id="st">Loading...</div>
+<h1>Zone Scanner</h1><div class="sub" id="st">Loading...</div><div class="sub" id="dx" style="font-size:12px;max-width:900px;margin:4px auto 0;color:#7d8a98"></div>
 <div class="tabs" id="tfs"></div>
 <div class="row">
- <div class="seg" id="crit"><button data-v="approach">Approaching</button><button data-v="zone" class="on">In Zone / Reacting</button></div>
+ <div class="seg" id="crit"><button data-v="approach">Approaching</button><button data-v="zone" class="on">In Zone / Reacting</button><button data-v="signal">Signal</button></div>
  <div class="seg" id="zone"><button data-v="demand">Demand</button><button data-v="supply" class="on">Supply</button></div>
  <div class="seg" id="uni"><button data-v="all" class="on">All</button><button data-v="fno">F&amp;O</button><button data-v="n500">Nifty 500</button></div>
 </div>
@@ -57,7 +57,7 @@ h1{margin:24px 0 4px;color:#cfcfcf}.sub{color:#9aa5b1;font-size:14px}
 <p>Aapki list (dabane par hat jayega)</p><div class="chk" id="wlChips"></div>
 <div class="btns"><button onclick="wlSave()">Save &amp; Close</button></div></div></div>
 <div class="ov" id="set"><div class="card" style="max-width:520px"><h3>Settings</h3><div id="sform"></div>
-<div class="btns"><button onclick="applySet()">Apply</button><button class="g" onclick="resetSet()">Reset</button><button class="g" onclick="set.style.display='none'">Cancel</button></div>
+<div class="btns"><button onclick="applySet()">Apply</button><button class="g" onclick="relaxSet()">Relaxed</button><button class="g" onclick="resetSet()">Reset</button><button class="g" onclick="set.style.display='none'">Cancel</button></div>
 </div></div>
 <script src="zones.js"></script>
 <script>
@@ -83,19 +83,23 @@ function zonesFor(tf){const k=tf+JSON.stringify({...S,near:0,pop:0});
 const TL={U:["&#9650; Up","U"],D:["&#9660; Down","Dn"],S:["&#9654; Side","S"]};
 const trendRow=t=>'<div class="tr">'+[["D","Daily"],["W","Weekly"],["M","Monthly"]].map(([a,f])=>{const x=TL[t[f]];
  return x?`<i class="${x[1]}">${a} ${x[0]}</i>`:`<i>${a} -</i>`}).join("")+'</div>';
+function funnel(Z){const t={setups:0,mature:0,immature:0,failP:0,failHZ:0,created:0,emaRem:0,hzRem:0,busyRem:0,brokenRem:0,signals:0,noData:0};let n=0;
+ for(const v of Object.values(Z)){n++;for(const k in t)t[k]+=(v.dx&&v.dx[k])||0}
+ return `Funnel (${n} stocks, ${s.tf}): patterns ${t.setups} \u2192 mature ${t.mature} (touch se gire ${t.immature}) \u2192 HTF/price se gire ${t.failHZ+t.failP} \u2192 zones ${t.created} | touch par hate: EMA ${t.emaRem}, HTF ${t.hzRem}, busy ${t.busyRem} | retest signals ${t.signals}${t.noData?` | HTF data nahi: ${t.noData} stocks`:''}`}
 const STATE=["Fresh","LIVE (retested)","SL HIT","TARGET HIT"];
 const gwl=()=>(D&&D.watchlist)||[],inWL=sym=>WL.list.includes(sym)||gwl().includes(sym),wlOK=sym=>!WL.on||inWL(sym),uniOK=sym=>s.uni=='all'||(s.uni=='fno'?FNO:N5).has(sym);
 
 async function render(){
- if(!D)return;await ensure(s.tf);await Promise.all(need(s.tf).map(ensure));const out=[];
- for(const [sym,v] of Object.entries(zonesFor(s.tf))){if(!wlOK(sym)||!uniOK(sym))continue;
+ if(!D)return;await Promise.all(need(s.tf).map(ensure));const out=[],Z=zonesFor(s.tf);
+ for(const [sym,v] of Object.entries(Z)){if(!wlOK(sym)||!uniOK(sym))continue;
   const b=ZN.pick(v,s.zone,s.crit,S);if(b)out.push({sym,b,tr:(D.trend||{})[sym]||{}})}
- out.sort((a,b)=>a.b.dist-b.b.dist);
+ out.sort((a,b)=>s.crit=='signal'?(a.b.sigAge-b.b.sigAge||a.b.dist-b.b.dist):a.b.dist-b.b.dist);
+ $("dx").textContent=funnel(Z);
  $("st").textContent=`${D.live||LTPAT?'\u25CF LIVE price | ':''}${D.ltp_url&&!LTPAT&&!D.live?`\u26A0 price feed: ${LTPERR||'connecting'} | `:''}Updated: ${D.updated}${D.gen&&!D.live?` (candles ${Math.max(0,Math.round((Date.now()/1000-D.gen)/60))}m old)`:''} | ${D.total} stocks | ${out.length} match${WL.on?` | Watchlist ON (${new Set([...WL.list,...gwl()]).size})`:''}`;
  $("g").innerHTML=out.map(({sym,b,tr})=>`<a class="tile ${s.zone}" target="_blank" href="https://in.tradingview.com/chart/?symbol=NSE:${sym}">
  <span class="star ${inWL(sym)?'on':''}" data-s="${sym}">${inWL(sym)?'&#9733;':'&#9734;'}</span>
  <b>${sym}</b><small>${f2(b.bot)} - ${f2(b.top)}</small>
- <small class="${b.touch?'in':''}">${b.touch?'IN ZONE':f2(b.dist)+'% away'}</small>
+ <small class="${b.touch||s.crit=='signal'?'in':''}">${s.crit=='signal'?(s.zone=='demand'?'BUY':'SELL')+' signal '+(b.sigAge==0?'abhi':b.sigAge+' bar pehle'):b.touch?'IN ZONE':f2(b.dist)+'% away'}</small>
  <small class="${b.state?'bad':''}">${STATE[b.state]} | LTP ${f2(b.c)}<span class="age">${ageTxt(sym)}</span></small>
  <small class="trd">E ${f2(b.entry)} | SL ${f2(b.sl)} | TP ${f2(b.tp)}</small>${D.mode=='intraday'?'':trendRow(tr)}</a>`).join("")||
  `<div class="sub">${ZN.hzBlocked(S,s.tf)?`HTF Zone TF (${ZN.hzFor(S,s.tf)||'koi nahi'}) is tab (${s.tf}) se bada hona chahiye - Settings 9 mein badlein ya HTF Zone Confluence band karein`:WL.on&&!inWL('')&&!WL.list.length&&!gwl().length?'Watchlist khali hai - &#9733; Watchlist se stock add karein':'Koi stock match nahi hua'}</div>`;
@@ -134,7 +138,7 @@ const SEC=[
 ["7. Display Settings",[["maxZ","Maximum Zones","n"],["disp","Zone Display Mode (Both = Fresh + Live | Tested Only = Live + SL/TP closed)","s",["Both","Fresh Only","Tested Only"]]]],
 ["8. EMA Trend Filter",[["emaOn","Enable EMA Filter (BUY: Entry Above EMA | SELL: Entry Below EMA)","b"],["emaLen","EMA Length","n"],["emaRemove","Zone Touch Par EMA Valid Na Ho To Zone Hata Do","b"],["htfOn","Enable Higher Timeframe EMA Trend Filter","b"],["htfTf","Higher Timeframe","s",TFS],["htfEmaLen","Higher Timeframe EMA Length","n"]]],
 ["9. HTF Zone Confluence (STRICT: LTF zone poora HTF zone ke andar)",[["hzOn","HTF Zone Confluence ON (Pine mein hamesha ON)","b"],["hzTf","HTF Zone Timeframe (Auto = tab se agla bada)","s",["Auto",...TFS]],["maxHz","Max HTF Zones","n"]]],
-["10. Scanner",[["look","Lookback bars (max 150)","n"],["near","Approaching / popup distance %","n"],["pop","","pop"]]]];
+["10. Scanner",[["look","Lookback bars (max 150)","n"],["near","Approaching / popup distance %","n"],["sigBars","Signal tab kitne bars tak dikhe","n"],["pop","","pop"]]]];
 const chk=(cls,val,on,txt)=>`<label><input type="checkbox" class="${cls}" value="${val}" ${on?'checked':''}> ${txt}</label>`;
 function openSet(){const pop=S.pop||(D&&D.alert_tfs)||["Weekly"];
  $("sform").innerHTML=SEC.map(([title,rows])=>`<div class="sec">${title}</div>`+rows.map(([k,t,ty,o])=>{
@@ -155,10 +159,11 @@ function applySet(){const n={...S};
   else{const v=parseFloat($("f_"+k).value);n[k]=isNaN(v)?DEF[k]:v}}
  if(!n.bases.length)return alert("Kam se kam 1 base candle chunein");
  if(!Object.values(n.pats).some(Boolean))return alert("Kam se kam 1 pattern chunein");
- n.maxHz=Math.min(100,Math.max(1,Math.round(n.maxHz)));n.matureBars=Math.min(500,Math.max(1,Math.round(n.matureBars)));n.htfEmaLen=Math.max(1,Math.round(n.htfEmaLen));n.look=Math.min(150,Math.max(5,Math.round(n.look)));
+ n.sigBars=Math.max(0,Math.round(n.sigBars));n.maxHz=Math.min(100,Math.max(1,Math.round(n.maxHz)));n.matureBars=Math.min(500,Math.max(1,Math.round(n.matureBars)));n.htfEmaLen=Math.max(1,Math.round(n.htfEmaLen));n.look=Math.min(150,Math.max(5,Math.round(n.look)));
  n.maxZ=Math.min(200,Math.max(1,Math.round(n.maxZ)));n.emaLen=Math.max(1,Math.round(n.emaLen));
  S=n;try{localStorage.setItem("zs4",JSON.stringify(S))}catch(e){}
  $("set").style.display="none";render();popup()}
+function relaxSet(){S={...S,hzOn:false,noWick:false,volOn:false,emaOn:false,matureBars:5};try{localStorage.setItem("zs4",JSON.stringify(S))}catch(e){}$("set").style.display="none";CACHE={};render();popup()}
 function resetSet(){S=JSON.parse(JSON.stringify(DEF));try{localStorage.removeItem("zs4")}catch(e){}openSet()}
 
 /* ---- LIVE mode (live_server.py): auto refresh + naye alerts par popup / beep / browser notification ---- */

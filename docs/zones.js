@@ -13,7 +13,7 @@
     maxZ: 50, disp: "Both", emaOn: true, emaLen: 20, emaRemove: true,
     htfOn: false, htfTf: "1h", htfEmaLen: 50,
     hzOn: true, hzTf: "Auto", maxHz: 20,
-    look: 100, near: 1, pop: null
+    look: 100, near: 1, sigBars: 3, pop: null
   };
 
   /* ---- timeframe helpers: HTF zone timeframe chart se bada hona chahiye ---- */
@@ -107,6 +107,8 @@
     };
 
     let pend = [], zs = [], lDB = null, lST = null;
+    // dx = funnel: kitne setup kis rule par gire (diagnostics)
+    const dx = { setups: 0, mature: 0, immature: 0, failP: 0, failHZ: 0, created: 0, emaRem: 0, hzRem: 0, busyRem: 0, brokenRem: 0, signals: 0, noData: (S.hzOn && !S.hzBlocked && !strict) ? 1 : 0 };
     for (let t = Math.max(6, N - 1 - S.look); t < N; t++) {
       hStep(t);
       // 1) pending setups: Zone Maturity (No-Touch Window)
@@ -115,11 +117,16 @@
         const p = pend[pi], age = t - p.bar;
         const touched = L[t] <= p.top && H[t] >= p.bot, broke = p.dem ? C[t] < p.bot : C[t] > p.top;
         const imm = age >= 1 && age <= S.matureBars && (touched || broke), mat = age >= S.matureBars && !imm;
+        if (imm) dx.immature++;
         if (mat) {
+          dx.mature++;
           const okP = !S.curPrice || (p.dem ? p.top < C[t] : p.bot > C[t]);
           const okS = !S.seq || (p.dem ? (lDB === null || p.top < lDB) : (lST === null || p.bot > lST));
-          if (okP && okS && hzMatch(p.dem, p.top, p.bot) && p.top > p.bot) {
-            zs.push({ top: p.top, bot: p.bot, dem: p.dem, c: t, tested: false, closed: false, res: 0, entry: NaN, sl: NaN, tp: NaN });
+          const okH = hzMatch(p.dem, p.top, p.bot);
+          if (!(okP && okS)) dx.failP++; else if (!okH) dx.failHZ++;
+          if (okP && okS && okH && p.top > p.bot) {
+            dx.created++;
+            zs.push({ top: p.top, bot: p.bot, dem: p.dem, c: t, tested: false, closed: false, res: 0, entry: NaN, sl: NaN, tp: NaN, sig: -1 });
             if (p.dem) lDB = p.bot; else lST = p.top;
             if (zs.length > S.maxZ) zs.shift();
           }
@@ -127,7 +134,7 @@
         if (mat || imm) pend.splice(pi, 1);
       }
       // 2) naya setup (leg-out candle = current)
-      const sel = pick1(setup, t); if (sel) pend.push(sel);
+      const sel = pick1(setup, t); if (sel) { pend.push(sel); dx.setups++; }
       // 3) zone management: retest, EMA, HTF, one-trade, SL / TP
       let open = 0; for (const z of zs) if (z.tested && !z.closed && !isNaN(z.sl)) open++;
       for (let zi = zs.length - 1; zi >= 0; zi--) {
@@ -143,14 +150,15 @@
         const emaOK = (!S.emaOn || (z.dem ? pe > E[t] : pe < E[t])) && (!S.htfOn || !HBull || (z.dem ? HBull[t] : HBear[t]));
         const zoneConf = hzMatch(z.dem, z.top, z.bot);
         if (slHit || tpHit) { z.closed = true; z.res = slHit ? 2 : 3; }
-        else if (after && !z.tested && ((S.emaRemove && touch && dirOK && !emaOK) || (S.hzOn && touch && !zoneConf))) zs.splice(zi, 1);
-        else if (after && !z.tested && closeBreak) zs.splice(zi, 1);
+        else if (after && !z.tested && ((S.emaRemove && touch && dirOK && !emaOK) || (S.hzOn && touch && !zoneConf))) { if (S.hzOn && touch && !zoneConf) dx.hzRem++; else dx.emaRem++; zs.splice(zi, 1); }
+        else if (after && !z.tested && closeBreak) { dx.brokenRem++; zs.splice(zi, 1); }
         else if (after && !z.tested) {
           if (touch && dirOK && emaOK && zoneConf) {
-            if (S.oneTrade && S.retestOn && open > 0) zs.splice(zi, 1);
+            if (S.oneTrade && S.retestOn && open > 0) { dx.busyRem++; zs.splice(zi, 1); }
             else {
               z.tested = true;
               if (S.retestOn) {
+                z.sig = t; dx.signals++;
                 const lv = levels(z, pe, S); z.entry = pe; z.sl = lv.sl; z.tp = lv.tp;
                 const same = z.dem ? (S.slWick ? L[t] <= lv.sl : C[t] <= lv.sl) : (S.slWick ? H[t] >= lv.sl : C[t] >= lv.sl);
                 if (same) { z.closed = true; z.res = 2; } else open++;
@@ -162,21 +170,24 @@
     }
     // state: 0 fresh, 1 retested (trade live), 2 SL hit, 3 target hit
     const state = z => z.closed ? z.res : z.tested ? 1 : 0;
-    const keep = z => S.disp == "Fresh Only" ? state(z) == 0 : S.disp == "Tested Only" ? state(z) >= 1 : state(z) <= 1;
+    const sigAge = z => z.sig >= 0 ? N - 1 - z.sig : -1;
+    const keep = z => (S.disp == "Fresh Only" ? state(z) == 0 : S.disp == "Tested Only" ? state(z) >= 1 : state(z) <= 1) || (z.sig >= 0 && sigAge(z) <= S.sigBars);
     const out = z => { const st = state(z); let en = z.entry, s2 = z.sl, t2 = z.tp;
       if (isNaN(en)) { en = z.dem ? z.top : z.bot; const lv = levels(z, en, S); s2 = lv.sl; t2 = lv.tp; }
-      return [z.top, z.bot, st, en, s2, t2]; };
-    return { z: { demand: zs.filter(z => z.dem && keep(z)).map(out), supply: zs.filter(z => !z.dem && keep(z)).map(out) }, px: [C[N - 1], H[N - 1], L[N - 1]] };
+      return [z.top, z.bot, st, en, s2, t2, sigAge(z)]; };
+    return { z: { demand: zs.filter(z => z.dem && keep(z)).map(out), supply: zs.filter(z => !z.dem && keep(z)).map(out) }, px: [C[N - 1], H[N - 1], L[N - 1]], dx };
   }
 
-  /* criteria ke hisaab se stock ka sabse paas wala zone */
+  /* criteria ke hisaab se stock ka sabse paas wala zone. crit: zone (in zone) | approach | signal (retest signal pichhle sigBars mein) */
   function pick(v, zt, crit, S) {
     let best = null; const [c, h, l] = v.px, tol = +S.touchTol || 0;
-    for (const [top, bot, state, entry, sl, tp] of v.z[zt] || []) {
+    for (const [top, bot, state, entry, sl, tp, sigAge] of v.z[zt] || []) {
       const touch = h >= bot - tol && l <= top + tol, dist = c > top ? (c - top) / c * 100 : c < bot ? (bot - c) / c * 100 : 0;
       const side = zt == "demand" ? c > top : c < bot;
-      if ((crit == "zone" && touch) || (crit == "approach" && !touch && side && dist <= S.near))
-        if (!best || dist < best.dist) best = { top, bot, state, entry, sl, tp, touch, dist, c };
+      const ok = crit == "signal" ? (sigAge >= 0 && sigAge <= S.sigBars) : crit == "zone" ? touch : (!touch && side && dist <= S.near);
+      if (!ok) continue;
+      const better = !best || (crit == "signal" ? (sigAge < best.sigAge || (sigAge == best.sigAge && dist < best.dist)) : dist < best.dist);
+      if (better) best = { top, bot, state, entry, sl, tp, sigAge, touch, dist, c };
     }
     return best;
   }
