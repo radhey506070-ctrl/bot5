@@ -3,12 +3,13 @@ const fs = require("fs"), ZN = require("./docs/zones.js");
 const cfg = JSON.parse(fs.readFileSync("config.json", "utf8"));
 const S = { ...ZN.DEF, ...cfg, pats: { ...ZN.DEF.pats, ...(cfg.pats || {}) } };
 const PCT = cfg.alert_distance_pct, WL = (cfg.watchlist || []).map(x => String(x).toUpperCase()), cur = {};
+const rd = tf => { try { return JSON.parse(fs.readFileSync(`site/c_${tf.replace(/ /g, "_")}.json`, "utf8")); } catch (e) { return {}; } };
+const HTF = S.htfOn ? rd(S.htfTf) : {};
 for (const tf of cfg.alert_timeframes) {
-  let cand = {};
-  try { cand = JSON.parse(fs.readFileSync(`site/c_${tf.replace(/ /g, "_")}.json`, "utf8")); } catch (e) { continue; }
+  const cand = rd(tf), Sx = { ...S, hzBlocked: ZN.hzBlocked(S, tf) }, zt = ZN.hzFor(S, tf), HZ = zt && !Sx.hzBlocked ? rd(zt) : {};
   for (const [sym, cd] of Object.entries(cand)) {
     if (WL.length && !WL.includes(sym)) continue;   // watchlist di hai to sirf wahi stocks
-    const v = ZN.zoneScan(cd, S); if (!v) continue;
+    const v = ZN.zoneScan(cd, Sx, HTF[sym], HZ[sym]); if (!v) continue;
     for (const zt of ["demand", "supply"]) {
       const b = ZN.pick(v, zt, "approach", { ...S, near: PCT });
       if (b) cur[`${sym}|${tf}|${zt}|${Math.round(b.top)}`] = `${sym} ${tf} ${zt} zone - ${b.dist.toFixed(2)}% away (LTP ${b.c.toFixed(2)})`;

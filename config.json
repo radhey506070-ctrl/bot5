@@ -44,9 +44,7 @@
     "DBD": true,
     "RBD": true
   },
-  "confBars": 3,
-  "confBody": 50,
-  "cancelEnter": true,
+  "matureBars": 20,
   "curPrice": true,
   "seq": false,
   "retestOn": true,
@@ -62,6 +60,12 @@
   "emaOn": true,
   "emaLen": 20,
   "emaRemove": true,
+  "htfOn": false,
+  "htfTf": "1h",
+  "htfEmaLen": 50,
+  "hzOn": true,
+  "hzTf": "Auto",
+  "maxHz": 20,
   "look": 100,
   "live": {
     "ltp_seconds": 6,

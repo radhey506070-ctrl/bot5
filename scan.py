@@ -104,12 +104,13 @@ def get(url):
 
 def frame(rows):
     if not rows:
-        return pd.DataFrame(columns=list("ohlcv"))
+        return pd.DataFrame(columns=list("ohlcvt"))
     df = pd.DataFrame(rows).iloc[:, :6]
     df.columns = ["t", "o", "h", "l", "c", "v"]
     df.index = pd.DatetimeIndex(pd.to_datetime(df["t"], utc=True)).tz_convert("Asia/Kolkata")
     df = df[~df.index.duplicated(keep="last")].sort_index()
-    return df[["o", "h", "l", "c", "v"]].astype(float)
+    df["t"] = df.index.asi8 // 10**9          # candle ka start time (epoch seconds) - HTF filter ke liye
+    return df[["o", "h", "l", "c", "v", "t"]].astype(float)
 
 
 def hist(key, unit, interval, days):
@@ -122,7 +123,7 @@ def intra(key, unit, interval):  # sirf aaj ka trading din
 
 
 def _agg(g):
-    return g.agg(o=("o", "first"), h=("h", "max"), l=("l", "min"), c=("c", "last"), v=("v", "sum"))
+    return g.agg(o=("o", "first"), h=("h", "max"), l=("l", "min"), c=("c", "last"), v=("v", "sum"), t=("t", "first"))
 
 
 def agg_key(df, key):
@@ -265,6 +266,7 @@ def main():
                 if len(df) > 8:
                     cand[tf][sym] = {k: [round(float(x), 2) for x in df[k].values[-KEEP:]] for k in "ohlc"}
                     cand[tf][sym]["v"] = [int(x) if x == x else 0 for x in df["v"].values[-KEEP:]]
+                    cand[tf][sym]["t"] = [int(x) if x == x else 0 for x in df["t"].values[-KEEP:]]
                     got_i = got_i or tf in INTRA_TFS
                     got_d = got_d or tf == "Daily"
             if got_i:
